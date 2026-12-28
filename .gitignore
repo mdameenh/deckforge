@@ -1,0 +1,10 @@
+__pycache__/
+.venv/
+desktop/config/
+desktop/logs/
+*.dll
+.gradle/
+build/
+android/local.properties
+.idea/
+*.iml
