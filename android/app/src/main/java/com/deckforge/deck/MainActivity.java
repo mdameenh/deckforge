@@ -3,8 +3,11 @@ package com.deckforge.deck;
 import android.Manifest;
 import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
+import android.nfc.NfcAdapter;
+import android.nfc.Tag;
 import android.os.Bundle;
 import android.text.InputType;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -24,6 +27,7 @@ public final class MainActivity extends ComponentActivity {
     private Link link;
     private DeckView deck;
     private HandTracker tracker; // not null only while hand tracking is on
+    private Cards cards;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -37,6 +41,36 @@ public final class MainActivity extends ComponentActivity {
         String token = prefs.getString("token", null);
         if (address != null && token != null) open(address, token, null);
         else showConnect(null);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        NfcAdapter nfc = NfcAdapter.getDefaultAdapter(this);
+        if (nfc == null) return;
+        // Cards are only read while the deck is on screen. Only their factory ID is used.
+        nfc.enableReaderMode(this, new NfcAdapter.ReaderCallback() {
+            @Override public void onTagDiscovered(Tag tag) {
+                final StringBuilder id = new StringBuilder();
+                for (byte b : tag.getId()) id.append(String.format(java.util.Locale.US, "%02X", b & 0xFF));
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (deck != null) {
+                            deck.wake();
+                            deck.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                        }
+                        if (cards != null) cards.tapped(id.toString());
+                    }
+                });
+            }
+        }, NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B | NfcAdapter.FLAG_READER_NFC_F
+                | NfcAdapter.FLAG_READER_NFC_V | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, null);
+    }
+
+    @Override protected void onPause() {
+        NfcAdapter nfc = NfcAdapter.getDefaultAdapter(this);
+        if (nfc != null) nfc.disableReaderMode(this);
+        if (cards != null) cards.dismiss(); // nothing starts while the deck is not on screen
+        super.onPause();
     }
 
     @Override protected void onStop() {
@@ -94,19 +128,26 @@ public final class MainActivity extends ComponentActivity {
     private void close() {
         stopHands(); // tracking never restarts by itself
         deck = null;
+        if (cards != null) cards.close();
+        cards = null;
         if (link != null) link.stop();
         link = null;
     }
 
     private void showConnect(String problem) {
         close();
+        Theme.load(this);
+        WindowManager.LayoutParams window = getWindow().getAttributes();
+        window.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE; // may be dimmed
+        getWindow().setAttributes(window);
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(48, 32, 48, 32);
 
         final TextView title = new TextView(this);
         title.setText(problem == null ? "Connect to your PC" : problem);
-        title.setTextSize(20);
+        title.setTextSize(26);
+        title.setTypeface(Theme.light);
         form.addView(title);
 
         final EditText address = new EditText(this);
@@ -150,6 +191,7 @@ public final class MainActivity extends ComponentActivity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(form);
+        scroll.setBackgroundColor(Theme.BLACK);
         setContentView(scroll);
     }
 
@@ -190,6 +232,21 @@ public final class MainActivity extends ComponentActivity {
                 mine[0].send(command);
             }
 
+            @Override public void showGames() {
+                if (cards != null) cards.showGames();
+            }
+
+            @Override public void dim(boolean on) {
+                WindowManager.LayoutParams window = getWindow().getAttributes();
+                window.screenBrightness = on ? 0.04f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+                getWindow().setAttributes(window);
+            }
+
+            @Override public void openAssistant() {
+                if (deck != null && deck.live()) mine[0].send(Link.command("assistant.open"));
+                else Toast.makeText(MainActivity.this, "The PC is not connected", Toast.LENGTH_SHORT).show();
+            }
+
             @Override public void changeAddress() {
                 showConnect(null);
             }
@@ -223,7 +280,14 @@ public final class MainActivity extends ComponentActivity {
             @Override public void onState(final JSONObject m) {
                 onUi(new Runnable() {
                     @Override public void run() {
-                        if (m.optString("type").equals("handstate")) {
+                        String type = m.optString("type");
+                        if (type.equals("games") || type.startsWith("card") || type.equals("launched")) {
+                            cards.onMessage(m);
+                        } else if (type.equals("assistant")) {
+                            Toast.makeText(MainActivity.this, m.optString("state").equals("open")
+                                    ? "Assistant opened on the PC" : "Opening the assistant...",
+                                    Toast.LENGTH_SHORT).show();
+                        } else if (type.equals("handstate")) {
                             view.setHandState(m.optString("target"), m.optBoolean("frozen"));
                         } else if (m.optString("type").equals("stats")) {
                             view.setStats(m);
@@ -242,6 +306,7 @@ public final class MainActivity extends ComponentActivity {
             @Override public void onError(final String message) {
                 onUi(new Runnable() {
                     @Override public void run() {
+                        cards.refused();
                         Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
                     }
                 });
@@ -263,6 +328,15 @@ public final class MainActivity extends ComponentActivity {
         }
         link = mine[0];
         deck = view;
+        cards = new Cards(this, new Cards.Pc() {
+            @Override public boolean connected() {
+                return view.live();
+            }
+
+            @Override public void send(JSONObject command) {
+                mine[0].send(command);
+            }
+        });
         setContentView(view);
         link.start();
     }

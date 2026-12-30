@@ -13,7 +13,7 @@ final class Link implements Runnable {
     interface Listener {
         void onPaired(String token);
         void onConnected(boolean connected);
-        /** A "snapshot", "display", "recording", "stats", "ticker" or "handstate" message. */
+        /** A "snapshot", "display", "recording", "stats", "ticker", "handstate", games or card message. */
         void onState(JSONObject message);
         /** The PC would not carry out a command. */
         void onError(String message);
@@ -135,6 +135,12 @@ final class Link implements Runnable {
                         case "stats":
                         case "ticker":
                         case "handstate":
+                        case "games":
+                        case "card":
+                        case "card.linked":
+                        case "card.conflict":
+                        case "launched":
+                        case "assistant":
                             listener.onState(m);
                             break;
                         case "error":

@@ -8,7 +8,9 @@ import logging.handlers
 import sys
 from pathlib import Path
 
+from deckforge.assistant import Assistant, DemoAssistant, desktop_app
 from deckforge.config import load_config
+from deckforge.games import DemoGames, Games, steam_folder
 from deckforge.hands import Hub
 from deckforge.instance import only_instance
 from deckforge.market import DemoMarket, Market
@@ -46,10 +48,14 @@ class Agent:
         self.pairing = PairingCode() if pair or not len(devices) else None
         self.hub = Hub(flip_x=config["flip_x"] is True,
                        token_file=DESKTOP / "config" / "hub_token.txt")
+        cards = DESKTOP / "config" / "cards.json"
+        games = DemoGames(cards) if demo else Games(cards, steam_folder(config["steam_path"]))
+        assistant = DemoAssistant() if demo else Assistant(
+            config["assistant_url"], app=desktop_app(config["assistant_app"]))
         self.server = Server(screens, devices, self.pairing, recorder,
                              stats=DemoStats() if demo else Stats(),
                              market=DemoMarket() if demo else Market(config["watchlist"]),
-                             hub=self.hub)
+                             hub=self.hub, games=games, assistant=assistant)
         self._loop: asyncio.AbstractEventLoop | None = None
         self._stop: asyncio.Event | None = None
         self._stop_wanted = False

@@ -1,4 +1,4 @@
-"""python -m deckforge [serve [--pair] [--demo] | tray | autostart on|off | desk]"""
+"""python -m deckforge [serve [--pair] [--demo] | tray | desk]"""
 
 import argparse
 import sys
@@ -12,7 +12,6 @@ def main() -> None:
     run.add_argument("--demo", action="store_true", help="pretend PC: no screen switching")
     run.add_argument("--hands", choices=["none", "local"], default="local", help="where hand data goes")
     sub.add_parser("tray", help="the same, as an icon next to the clock")
-    sub.add_parser("autostart", help="start the tray app at sign-in").add_argument("switch", choices=["on", "off"])
     sub.add_parser("desk", help="switch back to the desk screen")
     args = parser.parse_args()
 
@@ -20,11 +19,6 @@ def main() -> None:
         from deckforge.tray import run_tray
 
         run_tray()
-    elif args.command == "autostart":
-        from deckforge.autostart import set_autostart
-
-        set_autostart(args.switch == "on")
-        print(f"Start at sign-in: {args.switch}")
     elif args.command == "desk":
         from deckforge.agent import DESKTOP
         from deckforge.config import load_config

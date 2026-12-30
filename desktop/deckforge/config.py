@@ -8,6 +8,7 @@ from pathlib import Path
 # GridPilot uses 8770, so DeckForge uses 8771.
 DEFAULTS = {"port": 8771, "desk_monitor_id": "G70D", "playseat_monitor_id": "T27",
             "flip_x": False,
+            "steam_path": "", "assistant_url": "http://localhost:8080", "assistant_app": "",
             "obs_port": 4455, "obs_password": "",
             "obs_path": r"C:\Program Files\obs-studio\bin\64bit\obs64.exe", "recording_folder": "",
             "watchlist": [{"symbol": "^AEX", "name": "AEX"}, {"symbol": "^GSPC", "name": "S&P 500"},

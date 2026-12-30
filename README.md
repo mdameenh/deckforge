@@ -1,7 +1,7 @@
 # DeckForge
 
 Desk deck: display switching, OBS recording, PC monitor, market ticker and camera hand control.
-Design and status: [docs/DESIGN.md](docs/DESIGN.md). Game cards (NFC) are not built yet.
+Design and status: [docs/DESIGN.md](docs/DESIGN.md). NFC game cards start Steam games.
 
 A separate app from GridPilot; both can run at the same time (ports 8771 and 8770).
 
@@ -13,7 +13,18 @@ python -m deckforge serve
 ```
 It prints the PC address and a pairing code. Windows may ask to allow Python through the firewall: allow private networks (this one-time step can need admin rights).
 
-Later: `python -m deckforge tray`, and `python -m deckforge autostart on`.
+Later: `python -m deckforge tray`.
+
+### Start at sign-in
+In PowerShell (no admin rights), from the `desktop` folder that holds `.venv`:
+```powershell
+$dir = (Get-Location).Path
+$action = New-ScheduledTaskAction -Execute "$dir\.venv\Scripts\pythonw.exe" -Argument "-m deckforge tray" -WorkingDirectory $dir
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
+Register-ScheduledTask -TaskName "DeckForge" -Action $action -Trigger $trigger -Settings $settings
+```
+`Start-ScheduledTask DeckForge` runs it now; `Unregister-ScheduledTask DeckForge` removes it.
 
 Monitor names default to `G70D` (desk) and `T27` (playseat). To change them, create `desktop/config/deckforge.json`:
 ```
@@ -21,8 +32,42 @@ Monitor names default to `G70D` (desk) and `T27` (playseat). To change them, cre
 ```
 If a switch leaves you without a picture: `python -m deckforge desk`.
 
+## Assistant button
+**ASSISTANT** on the deck shows the [Open WebUI desktop app](https://github.com/open-webui/desktop) on the PC,
+starting it if needed. It is found through its Start menu entry. If yours is elsewhere, set `assistant_app`
+to its path in `deckforge.json`. Restart DeckForge after installing the app.
+
+Without the desktop app (or with `"assistant_app": "none"`), the button opens `assistant_url`
+(default `http://localhost:8080`) in an Edge or Chrome window without tabs.
+
+## The deck screen
+- **Readings:** the last minute of CPU, GPU and temperature as lines; memory as bars. Temperature turns amber at 73 °C, red at 83 °C.
+- **Hold** Desk or Playseat to switch, and hold the record tile to stop.
+- After 3 minutes without a touch or a card the screen dims; the first touch only wakes it.
+- When the PC has been away for a minute, only a slowly drifting clock is shown.
+- The picture shifts a few pixels each minute against burn-in.
+
+To try the screen without switching monitors or starting games: `python -m deckforge serve --demo`.
+The app uses the Outfit font (SIL Open Font License, in `assets/fonts/OFL.txt`).
+
 ## Phone
 Open the `android` folder in Android Studio and press Run. Enter the PC address and code.
+
+## Game cards
+Needs a phone with NFC, switched on.
+
+1. Tap **GAMES** on the deck. It lists the Steam games installed on the PC.
+2. Pick one, then hold a card to the back of the phone.
+3. Later, hold that card to the phone: a 3-second countdown with **Cancel**, then the game starts.
+
+Only the card's factory ID is read; nothing is written to it. Links are saved in `desktop/config/cards.json`, so back that up.
+Steam is found automatically. If not, set `"steam_path": "D:\\Steam"` in `deckforge.json`.
+
+### Done when
+- [ ] The list matches your installed games.
+- [ ] A linked card starts the right game once; Cancel stops it.
+- [ ] A card left on the phone does not start the game again.
+- [ ] Linking a used card asks before replacing.
 
 ## OBS
 In OBS: Tools > WebSocket Server Settings > Enable. Put the password in `desktop/config/deckforge.json`:

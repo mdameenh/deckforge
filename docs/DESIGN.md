@@ -33,7 +33,7 @@ Copy the modules into the new project so each deck can change independently. Gri
 |---|---|
 | `display.py`, `test_display.py` | As is. Switches to one monitor (`G70D` or `T27`) and verifies it |
 | `server.py` | Keep pairing, tokens and broadcast; replace the commands |
-| `tray.py`, `autostart.py`, `config.py`, logging in `agent.py` | Rename and trim |
+| `tray.py`, `config.py`, logging in `agent.py` | Rename and trim |
 | `launcher.py` | Same pattern with `steam://rungameid/<appid>` |
 | `recording.py` | Reuse the state idea only; it drives AC Analytics, not OBS |
 | `Link.java`, `WebSocket.java` | Connection and reconnect, with new message types |
@@ -46,7 +46,7 @@ Copy the modules into the new project so each deck can change independently. Gri
 ### Running beside GridPilot
 Both agents can run on the same PC, so the new one needs:
 - its own port (for example 8771, GridPilot uses 8770) and firewall rule
-- its own app ID, instance lock, autostart name and paired-device file
+- its own app ID, instance lock, scheduled task name and paired-device file
 - the display state read from Windows, because either app may change it
 
 ## 4. New parts
@@ -144,6 +144,8 @@ Display switching already works, so it needs no new test.
 
 **Done when:** each registered card launches the right game once.
 
+**Built (2026-12-28), awaiting test.** Installed Steam games only, read from Steam's own files. Cards are linked by their factory ID (nothing is written) and stored in `cards.json` on the PC; games start with `steam://rungameid/<appid>`.
+
 ### Phase 4: PC monitor
 - CPU load, GPU load and temperature, RAM and VRAM about once a second; stale values greyed out.
 
@@ -160,7 +162,12 @@ Display switching already works, so it needs no new test.
 ### Phase 8: Polish
 - Card animation, dimming and burn-in protection, demo mode, tests, setup notes.
 
+**Built (2026-12-29), awaiting test.** New deck screen with history lines and animated card screens, idle dimming, away clock and pixel shift.
+
 Reserve the ticker's space on screen from Phase 1.
+
+### Assistant button
+**Built (2026-12-29), awaiting test.** Opens the local Open WebUI page (Ollama, qwen3.5 9b) in an app window on the PC. No voice commands or automated tasks for now.
 
 ## 8. Improvements
 

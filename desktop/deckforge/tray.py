@@ -26,14 +26,26 @@ def message(text: str) -> None:
 
 
 def _picture():
+    """The DF mark, on the same 96 x 96 grid as the phone app's icon."""
     from PIL import Image, ImageDraw
 
-    image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    size, s = 512, 512 / 96
+    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((0, 0, 63, 63), radius=14, fill=(16, 19, 27, 255))
-    for x, height, colour in ((14, 18, (61, 139, 255)), (27, 30, (255, 176, 32)), (40, 42, (255, 59, 59))):
-        draw.rectangle((x, 52 - height, x + 9, 52), fill=colour)
-    return image
+    dark, white, mint = (16, 19, 27, 255), (242, 244, 248, 255), (94, 230, 200, 255)
+
+    def box(*corners) -> list:
+        return [value * s for value in corners]
+
+    draw.rounded_rectangle((0, 0, size - 1, size - 1), radius=22 * s, fill=dark)
+    # D: a straight stem and a half circle, with the same shape cut out of it.
+    draw.rectangle(box(17, 26, 27, 70), fill=white)
+    draw.pieslice(box(5, 26, 49, 70), -90, 90, fill=white)
+    draw.pieslice(box(15, 36, 39, 60), -90, 90, fill=dark)
+    # F
+    for part in ((55, 26, 65, 70), (55, 26, 80, 36), (55, 43, 76, 53)):
+        draw.rectangle(box(*part), fill=mint)
+    return image.resize((64, 64), Image.LANCZOS)
 
 
 def build_icon(agent):

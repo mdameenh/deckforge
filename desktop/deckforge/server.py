@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import secrets
 import socket
 import time
@@ -21,6 +22,7 @@ POLL_S = 1.0
 PRICES_EVERY_S, TICKER_SEND_S = 60, 5
 CODE_LIFETIME_S = 300
 CODE_ATTEMPTS = 5
+CARD_ID = re.compile(r"[0-9A-F]{8,32}")
 
 
 class Devices:
@@ -76,7 +78,9 @@ def _message(kind: str, **fields) -> str:
 
 class Server:
     def __init__(self, screens, devices: Devices, pairing: PairingCode | None = None, recorder=None,
-                 stats=None, market=None, hub=None, local_port: int = 8773) -> None:
+                 stats=None, market=None, hub=None, local_port: int = 8773, games=None,
+                 assistant=None) -> None:
+        self.games, self.assistant = games, assistant
         self.hub, self.local_port = hub, local_port
         self.stats, self.market = stats, market
         self.screens, self.devices, self.pairing = screens, devices, pairing
@@ -145,6 +149,46 @@ class Server:
         self.busy = False
         self._changed()
 
+    async def _cards(self, kind: str, command: dict, ws) -> None:
+        """Answers go only to the phone that asked."""
+        uid = command.get("uid")
+        try:
+            if kind == "games.list":
+                reply = _message("games", items=await asyncio.to_thread(self.games.listing))
+            else:
+                if not isinstance(uid, str) or not CARD_ID.fullmatch(uid):
+                    raise ValueError("Card not understood")
+                if kind == "card.read":
+                    reply = _message("card", **await asyncio.to_thread(self.games.lookup, uid))
+                elif kind == "card.link":
+                    result, fields = await asyncio.to_thread(
+                        self.games.link, uid, command.get("appid"), command.get("replace") is True)
+                    reply = _message(result, **fields)
+                else:
+                    reply = _message("launched", name=await asyncio.to_thread(self.games.launch, uid))
+        except Exception as exc:
+            if not isinstance(exc, ValueError):
+                log.exception("%s failed", kind)
+            reply = _message("error", code="GAMES", message=str(exc)[:150])
+        try:
+            await ws.send(reply)
+        except ConnectionClosed:
+            pass
+
+    async def _assist(self, ws) -> None:
+        try:
+            await ws.send(_message("assistant", state="opening"))
+            try:
+                await asyncio.to_thread(self.assistant.open)
+                reply = _message("assistant", state="open")
+            except Exception as exc:
+                if not isinstance(exc, ValueError):
+                    log.exception("could not open the assistant")
+                reply = _message("error", code="ASSISTANT", message=str(exc)[:150])
+            await ws.send(reply)
+        except ConnectionClosed:
+            pass
+
     def _command(self, text, ws=None) -> tuple[str, str] | None:
         try:
             command = json.loads(text)
@@ -164,6 +208,12 @@ class Server:
             else:
                 self.hub.freeze(command.get("on") is True)
             broadcast(self.clients, self._hand_state())
+            return None
+        if kind in ("games.list", "card.read", "card.link", "game.launch") and self.games:
+            self._spawn(self._cards(kind, command, ws))
+            return None
+        if kind == "assistant.open" and self.assistant:
+            self._spawn(self._assist(ws))
             return None
         if kind in ("record.start", "record.stop") and self.recorder:
             action = self.recorder.start if kind == "record.start" else self.recorder.stop
